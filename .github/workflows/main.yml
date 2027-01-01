@@ -15,6 +15,7 @@ jobs:
 
       - name: Unzip project
         run: |
+          rm -rf project
           mkdir -p project
           ZIP_FILE=$(ls *.zip | head -n 1)
           echo "Using archive: $ZIP_FILE"
@@ -26,6 +27,11 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -33,7 +39,16 @@ jobs:
 
       - name: Build Debug APK
         working-directory: project
-        run: gradle assembleDebug --stacktrace --no-daemon
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon > build.log 2>&1
+          STATUS=$?
+          if [ $STATUS -ne 0 ]; then
+            echo "=== EXACT ERROR SUMMARY ==="
+            grep -n -C 3 -E "FAILURE:|What went wrong:|e: file:|ERROR:|Could not|Unresolved" build.log | tail -n 45
+            exit 1
+          fi
+          echo "BUILD SUCCESS!"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
